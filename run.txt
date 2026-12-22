@@ -1,3 +1,0 @@
-Информатика -> lab5/examples/informatics.html (3)
-Технологии и методы программирования -> lab5/examples/methods.html (3)
-Программирование -> lab5/examples/programming.html (3)
