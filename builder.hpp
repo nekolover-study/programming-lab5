@@ -1,110 +1,105 @@
 #pragma once
 #include "report.hpp"
-#include <algorithm>
 #include <sstream>
 
 namespace reports {
 using namespace std;
 
-inline string escape(const string &s) {
-  string out;
-  for (char c : s)
-    switch (c) {
-    case '&':
-      out += "&amp;";
-      break;
-    case '<':
-      out += "&lt;";
-      break;
-    case '>':
-      out += "&gt;";
-      break;
-    case '"':
-      out += "&quot;";
-      break;
-    default:
-      out += c;
+// Символы из текста не должны превращаться в теги.
+inline string escape(const string& text) {
+    string result;
+    for (char c : text) {
+        if (c == '&') result += "&amp;";
+        else if (c == '<') result += "&lt;";
+        else if (c == '>') result += "&gt;";
+        else if (c == '"') result += "&quot;";
+        else result += c;
     }
-  return out;
+    return result;
 }
-struct Builder {
-  virtual ~Builder() = default;
-  virtual void title(const Report &) = 0;
-  virtual void section(string, string) = 0;
-  virtual void listing(string) = 0;
-  virtual void table(const Report &) = 0;
-  virtual void chart(const Report &) = 0;
-  virtual void image(string) = 0;
-  virtual string finish() = 0;
+
+class Builder {
+public:
+    virtual ~Builder() = default;
+    virtual void title(const Report& r) = 0;
+    virtual void section(string name, string text) = 0;
+    virtual void listing(string code) = 0;
+    virtual void table(const Report& r) = 0;
+    virtual void chart(const Report& r) = 0;
+    virtual void image(string file) = 0;
+    virtual string finish() = 0;
 };
+
 class HtmlBuilder : public Builder {
-  ostringstream out;
+    ostringstream out;
 
 public:
-  void title(const Report &r) override {
-    out.str("");
-    out.clear();
-    out << "<!DOCTYPE html><html lang=\"ru\"><meta charset=utf-8>"
-           "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
-           "<title>"
-        << escape(r.title)
-        << "</title>"
-           "<style>body{font:17px/1.5 "
-           "system-ui;color:#192f42;max-width:760px;margin:5% auto;padding:0 "
-           "5%}"
-           "header{border-bottom:3px solid "
-           "#197465}h1{line-height:1.15}h2{font-size:21px;color:#186556}"
-           "table{border-collapse:collapse;width:100%}th,td{text-align:left;"
-           "padding:8px;border-bottom:1px solid #bccdd1}"
-           "pre{background:#152e43;color:#fff;padding:1em;overflow:auto}img{"
-           "max-width:100%}"
-           "meter{width:55%;margin:0 1em}figure{margin:1em 0}</style>"
-           "<header>НГТУ · АВТФ"
-           "<h1>"
-        << escape(r.title) << "</h1><p>" << escape(r.subject)
-        << " · Новосибирск, 2026</p></header>";
-  }
-  void section(string h, string s) override {
-    out << "<h2>" << escape(h) << "</h2><p>" << escape(s) << "</p>";
-  }
-  void listing(string s) override {
-    out << "<h2>Листинг</h2><pre><code>" << escape(s) << "</code></pre>";
-  }
-  void table(const Report &r) override {
-    out << "<h2>Результаты</h2><table><tr><th>Набор</th><th>Значение</th></tr>";
-    for (auto &[label, value] : r.rows)
-      out << "<tr><td>" << escape(label) << "</td><td>" << value
-          << "</td></tr>";
-    out << "</table>";
-  }
-  void chart(const Report &r) override {
-    int top = 1;
-    for (auto &x : r.rows)
-      top = max(top, x.second);
-    out << "<h2>Сравнение</h2>";
-    for (auto &[label, value] : r.rows)
-      out << "<div>" << escape(label) << "<meter max=\"" << top << "\" value=\""
-          << value << "\"></meter>" << value << "</div>";
-  }
-  void image(string f) override {
-    out << "<figure><img alt=\"Схема опыта\" src=\"" << escape(f)
-        << "\"><figcaption>Рисунок 1. Схема опыта</figcaption></figure>";
-  }
-  string finish() override { return out.str() + "</html>"; }
+    void title(const Report& r) override {
+        out.str("");
+        out << "<!DOCTYPE html>\n<html lang=\"ru\">\n";
+        out << "<head>\n<meta charset=\"UTF-8\">\n";
+        out << "<title>" << escape(r.title) << "</title>\n";
+        out << "</head>\n<body>\n";
+        out << "<h1>" << escape(r.title) << "</h1>\n";
+        out << "<p>" << escape(r.subject) << "</p>\n";
+    }
+
+    void section(string name, string text) override {
+        out << "<h2>" << escape(name) << "</h2>\n";
+        out << "<p>" << escape(text) << "</p>\n";
+    }
+
+    void listing(string code) override {
+        out << "<h2>Код программы</h2>\n";
+        out << "<pre><code>" << escape(code) << "</code></pre>\n";
+    }
+
+    void table(const Report& r) override {
+        out << "<h2>Результаты</h2>\n<table border=\"1\">\n";
+        out << "<tr><th>Набор</th><th>Значение</th></tr>\n";
+        for (const Row& row : r.rows) {
+            out << "<tr><td>" << escape(row.label) << "</td>";
+            out << "<td>" << row.value << "</td></tr>\n";
+        }
+        out << "</table>\n";
+    }
+
+    void chart(const Report& r) override {
+        int maximum = 1;
+        for (const Row& row : r.rows) {
+            if (row.value > maximum) maximum = row.value;
+        }
+
+        out << "<h2>Диаграмма</h2>\n";
+        for (const Row& row : r.rows) {
+            out << "<meter max=\"" << maximum << "\" value=\"" << row.value << "\"></meter> ";
+            out << escape(row.label) << " — " << row.value << "<br>\n";
+        }
+    }
+
+    void image(string file) override {
+        out << "<h2>Рисунок</h2>\n";
+        out << "<img src=\"" << escape(file) << "\" alt=\"Схема опыта\">\n";
+    }
+
+    string finish() override {
+        out << "</body>\n</html>\n";
+        return out.str();
+    }
 };
 
 class Director {
 public:
-  string build(Builder &b, const Report &r) {
-    b.title(r);
-    b.section("Цель", r.goal);
-    b.section("Задание", r.task);
-    b.listing(r.code);
-    b.table(r);
-    b.chart(r);
-    b.image(r.figure);
-    b.section("Вывод", r.conclusion);
-    return b.finish();
-  }
+    string build(Builder& b, const Report& r) {
+        b.title(r);
+        b.section("Цель", r.goal);
+        b.section("Задание", r.task);
+        b.listing(r.code);
+        b.table(r);
+        b.chart(r);
+        b.image(r.figure);
+        b.section("Вывод", r.conclusion);
+        return b.finish();
+    }
 };
-} // namespace reports
+}
